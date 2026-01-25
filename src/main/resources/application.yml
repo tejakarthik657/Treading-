@@ -1,0 +1,384 @@
+spring:
+  application:
+    name: trading-education-platform
+  
+  profiles:
+    active: dev
+  
+  # ================== DataSource Configuration ==================
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:trading_platform}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:password}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      auto-commit: true
+      connection-test-query: SELECT 1
+      pool-name: TradingEducationPool
+  
+  # ================== JPA/Hibernate Configuration ==================
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    hibernate:
+      ddl-auto: validate
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+        implicit-strategy: org.hibernate.boot.model.naming.ImplicitNamingStrategyLegacyJpaImpl
+    show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        use_sql_comments: true
+        jdbc:
+          batch_size: 20
+          fetch_size: 50
+        order_inserts: true
+        order_updates: true
+        # Enable JSONB support
+        types:
+          json: io.hypersistence.utils.hibernate.type.json.JsonType
+          jsonb: io.hypersistence.utils.hibernate.type.json.JsonBinaryType
+  
+  # ================== Redis Configuration ==================
+  redis:
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
+    timeout: 60000
+    lettuce:
+      pool:
+        max-active: 10
+        max-idle: 5
+        min-idle: 2
+      shutdown-timeout: 2000
+  
+  # ================== Cache Configuration ==================
+  cache:
+    type: redis
+    redis:
+      time-to-live: 300000
+      cache-null-values: false
+  
+  # ================== Mail Configuration ==================
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          socketFactory:
+            port: 587
+            class: javax.net.ssl.SSLSocketFactory
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+  
+  # ================== File Upload Configuration ==================
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+      enabled: true
+  
+  # ================== Jackson Configuration ==================
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+      indent-output: false
+    deserialization:
+      fail-on-unknown-properties: false
+    time-zone: UTC
+  
+  # ================== Task Scheduling ==================
+  task:
+    scheduling:
+      pool:
+        size: 10
+      thread-name-prefix: trading-scheduler-
+      shutdown:
+        await-termination: true
+        await-termination-period: 60s
+    execution:
+      pool:
+        core-size: 5
+        max-size: 10
+        queue-capacity: 100
+      thread-name-prefix: trading-executor-
+      shutdown:
+        await-termination: true
+        await-termination-period: 60s
+
+# =====================================================
+# JWT Configuration
+# =====================================================
+jwt:
+  secret: ${JWT_SECRET:your-super-secret-key-change-in-production-min-256-bits}
+  expiration: 604800000 # 7 days in milliseconds
+  refresh-expiration: 2592000000 # 30 days
+  token-prefix: Bearer 
+  header: Authorization
+
+# =====================================================
+# Trading Platform Settings
+# =====================================================
+trading:
+  initial-balance: 100000.00
+  max-balance: 1000000.00
+  min-order-size: 1.00
+  max-order-size: 10000.00
+  commission-rate: 0.001
+  slippage-rate: 0.002
+  market:
+    open-hour: 9
+    close-hour: 16
+    timezone: America/New_York
+  price-update:
+    interval: 5000
+    enabled: true
+  signal-generation:
+    interval: 60000
+    enabled: true
+  risk-management:
+    max-daily-loss: 0.05 # 5% max daily loss
+    stop-loss-percentage: 0.02 # 2% stop loss
+    take-profit-percentage: 0.05 # 5% take profit
+
+# =====================================================
+# Server Configuration
+# =====================================================
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    context-path: /api
+  error:
+    include-message: always
+    include-binding-errors: always
+    include-stacktrace: on_param
+    include-exception: false
+  compression:
+    enabled: true
+    min-response-size: 1024
+  http2:
+    enabled: true
+  tomcat:
+    threads:
+      max: 200
+      min-spare: 10
+    accept-count: 100
+    max-connections: 10000
+
+# =====================================================
+# CORS Configuration
+# =====================================================
+cors:
+  allowed-origins: http://localhost:3000,http://localhost:5173
+  allowed-methods: GET,POST,PUT,DELETE,OPTIONS
+  allowed-headers: '*'
+  allow-credentials: true
+  max-age: 3600
+
+# =====================================================
+# Actuator & Health Configuration
+# =====================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: when-authorized
+  health:
+    livenessState:
+      enabled: true
+    readinessState:
+      enabled: true
+    diskspace:
+      threshold: 1GB
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+    tags:
+      application: ${spring.application.name}
+
+# =====================================================
+# Logging Configuration
+# =====================================================
+logging:
+  level:
+    root: INFO
+    com.tradingplatform: DEBUG
+    org.springframework.web: INFO
+    org.springframework.security: INFO
+    org.springframework.data: DEBUG
+    org.hibernate: INFO
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+  file:
+    name: logs/trading-platform.log
+    max-size: 10MB
+    max-history: 30
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 30
+
+# =====================================================
+# Swagger/OpenAPI Configuration
+# =====================================================
+springdoc:
+  api-docs:
+    path: /api-docs
+    version: openapi_3_0_3
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+    enabled: true
+  use-management-port: false
+  show-actuator: false
+
+# =====================================================
+# Quartz Scheduler Configuration
+# =====================================================
+spring.quartz:
+  job-store-type: jdbc
+  jdbc:
+    initialize-schema: never
+  properties:
+    org:
+      quartz:
+        scheduler:
+          instanceName: TradingScheduler
+          instanceId: AUTO
+        jobStore:
+          class: org.quartz.impl.jdbcjobstore.JobStoreTX
+          driverDelegateClass: org.quartz.impl.jdbcjobstore.PostgreSQLDelegate
+          useProperties: true
+          tablePrefix: qrtz_
+          isClustered: false
+        threadPool:
+          class: org.quartz.simpl.SimpleThreadPool
+          threadCount: 5
+          threadPriority: 5
+
+# =====================================================
+# Spring Admin Configuration
+# =====================================================
+spring.boot.admin:
+  client:
+    url: ${ADMIN_URL:http://localhost:8090}
+    instance:
+      name: Trading-Platform-Backend
+      service-url: http://localhost:8080
+  enabled: true
+
+---
+# =====================================================
+# Development Profile (application-dev.yml)
+# =====================================================
+spring:
+  config:
+    activate:
+      on-profile: dev
+  
+  jpa:
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        use_sql_comments: true
+  
+  devtools:
+    restart:
+      enabled: true
+      exclude: logs/*
+
+cors:
+  allowed-origins: http://localhost:3000,http://localhost:5173,http://localhost:8080
+  allowed-methods: GET,POST,PUT,DELETE,OPTIONS,PATCH
+  allowed-headers: '*'
+  allow-credentials: true
+
+logging:
+  level:
+    root: INFO
+    com.tradingplatform: DEBUG
+    org.springframework.web: DEBUG
+    org.springframework.security: DEBUG
+    org.springframework.data.jpa: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+
+---
+# =====================================================
+# Production Profile (application-prod.yml)
+# =====================================================
+spring:
+  config:
+    activate:
+      on-profile: prod
+  
+  jpa:
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+        generate_statistics: false
+  
+  datasource:
+    hikari:
+      maximum-pool-size: 30
+      minimum-idle: 10
+
+cors:
+  allowed-origins: ${ALLOWED_ORIGINS:https://your-production-domain.com}
+  allowed-methods: GET,POST,PUT,DELETE,OPTIONS
+  allowed-headers: '*'
+  allow-credentials: true
+
+logging:
+  level:
+    root: WARN
+    com.tradingplatform: INFO
+    org.springframework.web: WARN
+    org.springframework.security: WARN
+  file:
+    name: /var/log/trading-platform/trading-platform.log
+    max-size: 50MB
+    max-history: 90
+
+server:
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+    include-exception: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
