@@ -1,77 +1,141 @@
 package com.tradingplatform.model.entity;
 
+import com.tradingplatform.model.enums.UserRole;
+import com.tradingplatform.model.enums.AccountStatus;
 import jakarta.persistence.*;
-import lombok.*;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
-import com.tradingplatform.model.enums.UserRole;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.UUID;
 
 @Entity
-@Table(name = "users", indexes = {
-    @Index(name = "idx_username", columnList = "username", unique = true),
-    @Index(name = "idx_email", columnList = "email", unique = true)
-})
+@Table(
+    name = "users",
+    indexes = {
+        @Index(name = "idx_user_email", columnList = "email"),
+        @Index(name = "idx_user_status", columnList = "status"),
+        @Index(name = "idx_user_role", columnList = "role"),
+        @Index(name = "idx_user_created_at", columnList = "created_at"),
+        @Index(name = "idx_user_email_verified", columnList = "email_verified")
+    },
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_user_email", columnNames = "email")
+    }
+)
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class User {
     
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
     
-    @Column(unique = true, nullable = false, length = 100)
-    private String username;
-    
+    @Email
+    @NotBlank
     @Column(unique = true, nullable = false, length = 255)
     private String email;
     
-    @Column(nullable = false)
-    private String password;
+    @NotBlank
+    @Column(name = "password_hash", nullable = false, length = 255)
+    private String passwordHash;
     
-    @Column(name = "first_name", length = 100)
-    private String firstName;
-    
-    @Column(name = "last_name", length = 100)
-    private String lastName;
+    @NotBlank
+    @Column(name = "full_name", nullable = false, length = 100)
+    private String fullName;
     
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private UserRole role;
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private UserRole role = UserRole.USER;
     
-    @Column(name = "is_active", columnDefinition = "boolean default true")
-    private Boolean isActive;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private AccountStatus status = AccountStatus.PENDING;
     
-    @Column(name = "email_verified", columnDefinition = "boolean default false")
-    private Boolean emailVerified;
+    @Column(name = "avatar_url", length = 500)
+    private String avatarUrl;
     
-    @Column(name = "phone_number", length = 20)
-    private String phoneNumber;
+    @Column(length = 20)
+    private String phone;
     
-    @Column(name = "profile_picture_url", length = 500)
-    private String profilePictureUrl;
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
     
-    @Column(name = "bio", columnDefinition = "TEXT")
-    private String bio;
+    @Column(length = 100)
+    private String country;
     
-    @Column(name = "account_balance", precision = 19, scale = 2)
-    private BigDecimal accountBalance;
+    @Column(length = 100)
+    private String city;
     
-    @Column(name = "initial_balance", precision = 19, scale = 2)
-    private BigDecimal initialBalance;
+    // Portfolio & Balance Tracking
+    @Column(name = "initial_balance", precision = 19, scale = 2, nullable = false)
+    @Builder.Default
+    private BigDecimal initialBalance = new BigDecimal("100000.00");
     
-    @Column(name = "total_deposits", precision = 19, scale = 2, columnDefinition = "DECIMAL(19, 2) default 0")
-    private BigDecimal totalDeposits;
+    @Column(name = "current_balance", precision = 19, scale = 2, nullable = false)
+    @Builder.Default
+    private BigDecimal currentBalance = new BigDecimal("100000.00");
     
-    @Column(name = "total_withdrawals", precision = 19, scale = 2, columnDefinition = "DECIMAL(19, 2) default 0")
-    private BigDecimal totalWithdrawals;
+    @Column(name = "total_profit_loss", precision = 19, scale = 2)
+    @Builder.Default
+    private BigDecimal totalProfitLoss = BigDecimal.ZERO;
     
+    @Column(name = "win_rate", precision = 5, scale = 2)
+    @Builder.Default
+    private BigDecimal winRate = BigDecimal.ZERO;
+    
+    @Column(name = "total_trades")
+    @Builder.Default
+    private Integer totalTrades = 0;
+    
+    // Email & Verification
+    @Column(name = "email_verified", nullable = false)
+    @Builder.Default
+    private Boolean emailVerified = false;
+    
+    @Column(name = "email_verified_at")
+    private LocalDateTime emailVerifiedAt;
+    
+    @Column(name = "verification_token")
+    private String verificationToken;
+    
+    @Column(name = "reset_token")
+    private String resetToken;
+    
+    @Column(name = "reset_token_expiry")
+    private LocalDateTime resetTokenExpiry;
+    
+    @Column(name = "two_factor_enabled")
+    @Builder.Default
+    private Boolean twoFactorEnabled = false;
+    
+    @Column(name = "two_factor_secret")
+    private String twoFactorSecret;
+    
+    // Login & Activity Tracking
+    @Column(name = "last_login")
+    private LocalDateTime lastLogin;
+    
+    @Column(name = "last_login_ip")
+    private String lastLoginIp;
+    
+    @Column(name = "login_count")
+    @Builder.Default
+    private Integer loginCount = 0;
+    
+    // Audit Fields
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -80,30 +144,20 @@ public class User {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
     
-    @Column(name = "last_login")
-    private LocalDateTime lastLogin;
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
     
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<PortfolioHolding> portfolioHoldings = new HashSet<>();
+    @Version
+    @Column(name = "version")
+    @Builder.Default
+    private Long version = 0L;
     
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<Trade> trades = new HashSet<>();
+    // Helper Methods
+    public boolean isActive() {
+        return status == AccountStatus.ACTIVE && deletedAt == null;
+    }
     
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<Order> orders = new HashSet<>();
-    
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<Watchlist> watchlists = new HashSet<>();
-    
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<UserMetrics> metrics = new HashSet<>();
-    
-    @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private UserPreferences preferences;
-    
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<UserAlgorithmSubscription> algorithmSubscriptions = new HashSet<>();
-    
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<Notification> notifications = new HashSet<>();
+    public boolean hasAvailableFunds(BigDecimal amount) {
+        return currentBalance.compareTo(amount) >= 0;
+    }
 }

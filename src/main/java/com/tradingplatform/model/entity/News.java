@@ -1,51 +1,66 @@
 package com.tradingplatform.model.entity;
 
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name = "news", indexes = {
-    @Index(name = "idx_created_at", columnList = "created_at")
+    @Index(name = "idx_news_published", columnList = "published_at"),
+    @Index(name = "idx_news_company", columnList = "company_id,published_at")
 })
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class News {
     
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+    
+    @Column(nullable = false, length = 500)
+    private String title;
+    
+    @Column(columnDefinition = "TEXT")
+    private String content;
+    
+    @Column(columnDefinition = "TEXT")
+    private String summary;
+    
+    private String category;
+    private String sentiment;
     
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "company_id")
     private Company company;
     
-    @Column(name = "title", nullable = false, length = 500)
-    private String title;
+    @Column(name = "companies_mentioned", columnDefinition = "jsonb")
+    @Convert(converter = com.tradingplatform.util.ListToJsonConverter.class)
+    private List<UUID> companiesMentioned;
     
-    @Column(name = "content", columnDefinition = "TEXT")
-    private String content;
-    
-    @Column(name = "source", length = 255)
     private String source;
+    private String author;
     
-    @Column(name = "source_url", length = 500)
-    private String sourceUrl;
+    @Column(name = "thumbnail_url")
+    private String thumbnailUrl;
     
-    @Column(name = "image_url", length = 500)
-    private String imageUrl;
+    private String url;
     
-    @Column(name = "sentiment", length = 50)
-    private String sentiment;
+    @Column(name = "impact_score")
+    private Integer impactScore;
+    
+    @Column(name = "published_at", nullable = false)
+    private LocalDateTime publishedAt;
     
     @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
-    
-    @Column(name = "published_date")
-    private LocalDateTime publishedDate;
 }

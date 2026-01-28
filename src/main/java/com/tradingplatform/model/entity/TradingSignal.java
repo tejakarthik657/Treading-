@@ -1,69 +1,77 @@
 package com.tradingplatform.model.entity;
 
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
 import com.tradingplatform.model.enums.SignalType;
+import com.tradingplatform.model.enums.SignalStrength;
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.UUID;
 
 @Entity
 @Table(name = "trading_signals", indexes = {
-    @Index(name = "idx_algorithm_id", columnList = "algorithm_id"),
-    @Index(name = "idx_company_id", columnList = "company_id"),
-    @Index(name = "idx_created_at", columnList = "created_at")
+    @Index(name = "idx_signals_company", columnList = "company_id,generated_at"),
+    @Index(name = "idx_signals_active", columnList = "is_active,generated_at")
 })
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class TradingSignal {
     
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
     
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "algorithm_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "algorithm_id")
     private TradingAlgorithm algorithm;
     
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "company_id", nullable = false)
     private Company company;
     
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(name = "signal_type", nullable = false)
     private SignalType signalType;
     
-    @Column(name = "signal_strength", precision = 10, scale = 2)
-    private BigDecimal signalStrength;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private SignalStrength strength;
     
-    @Column(name = "confidence_score", precision = 10, scale = 2)
-    private BigDecimal confidenceScore;
+    @Column(precision = 5, scale = 2)
+    private BigDecimal confidence;
     
-    @Column(name = "price_at_signal", precision = 19, scale = 4)
-    private BigDecimal priceAtSignal;
+    @Column(name = "entry_price", precision = 10, scale = 2)
+    private BigDecimal entryPrice;
     
-    @Column(name = "target_price", precision = 19, scale = 4)
+    @Column(name = "target_price", precision = 10, scale = 2)
     private BigDecimal targetPrice;
     
-    @Column(name = "stop_loss_price", precision = 19, scale = 4)
-    private BigDecimal stopLossPrice;
+    @Column(name = "stop_loss", precision = 10, scale = 2)
+    private BigDecimal stopLoss;
     
-    @Column(name = "expected_return_percent", precision = 10, scale = 2)
-    private BigDecimal expectedReturnPercent;
+    @Column(columnDefinition = "TEXT")
+    private String reasoning;
     
-    @Column(name = "timeframe", length = 50)
-    private String timeframe;
+    @Column(columnDefinition = "jsonb")
+    @Convert(converter = com.tradingplatform.util.MapToJsonConverter.class)
+    private Map<String, Object> metadata;
     
-    @Column(name = "description", columnDefinition = "TEXT")
-    private String description;
+    @Column(name = "is_active")
+    @Builder.Default
+    private Boolean isActive = true;
     
-    @Column(name = "is_acted_upon", columnDefinition = "boolean default false")
-    private Boolean isActedUpon;
+    @Column(name = "expires_at")
+    private LocalDateTime expiresAt;
     
     @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
+    @Column(name = "generated_at", updatable = false)
+    private LocalDateTime generatedAt;
 }

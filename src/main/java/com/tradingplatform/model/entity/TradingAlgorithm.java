@@ -1,86 +1,73 @@
 package com.tradingplatform.model.entity;
 
+import com.tradingplatform.model.enums.AlgorithmCategory;
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
-import com.tradingplatform.model.enums.AlgorithmCategory;
-import io.hypersistence.utils.hibernate.type.json.JsonType;
-import org.hibernate.annotations.Type;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
+import java.util.UUID;
 
 @Entity
 @Table(name = "trading_algorithms")
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class TradingAlgorithm {
     
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
     
-    @Column(nullable = false, length = 255)
+    @Column(nullable = false)
     private String name;
     
-    @Column(columnDefinition = "TEXT")
-    private String description;
+    @Column(unique = true, nullable = false, length = 50)
+    private String code;
     
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private AlgorithmCategory category;
     
-    @Column(name = "author", length = 255)
-    private String author;
+    @Column(columnDefinition = "TEXT")
+    private String description;
     
-    @Type(JsonType.class)
-    @Column(name = "parameters", columnDefinition = "jsonb")
-    private Map<String, Object> parameters;
+    @Column(name = "default_parameters", columnDefinition = "jsonb")
+    @Convert(converter = com.tradingplatform.util.MapToJsonConverter.class)
+    private Map<String, Object> defaultParameters;
     
-    @Column(name = "min_volatility", precision = 10, scale = 2)
-    private BigDecimal minVolatility;
+    @Column(name = "success_rate", precision = 5, scale = 2)
+    private BigDecimal successRate;
     
-    @Column(name = "max_volatility", precision = 10, scale = 2)
-    private BigDecimal maxVolatility;
+    @Column(name = "avg_return", precision = 5, scale = 2)
+    private BigDecimal avgReturn;
     
-    @Column(name = "win_rate_percent", precision = 10, scale = 2)
-    private BigDecimal winRatePercent;
-    
-    @Column(name = "average_return_percent", precision = 10, scale = 2)
-    private BigDecimal averageReturnPercent;
-    
-    @Column(name = "max_drawdown_percent", precision = 10, scale = 2)
-    private BigDecimal maxDrawdownPercent;
-    
-    @Column(name = "sharpe_ratio", precision = 10, scale = 2)
+    @Column(name = "sharpe_ratio", precision = 5, scale = 2)
     private BigDecimal sharpeRatio;
     
-    @Column(name = "is_active", columnDefinition = "boolean default true")
-    private Boolean isActive;
+    @Column(name = "max_drawdown", precision = 5, scale = 2)
+    private BigDecimal maxDrawdown;
     
-    @Column(name = "is_public", columnDefinition = "boolean default false")
-    private Boolean isPublic;
+    @Column(name = "is_active")
+    @Builder.Default
+    private Boolean isActive = true;
     
-    @Column(name = "version")
-    private Integer version;
+    @Column(name = "complexity_level")
+    @Builder.Default
+    private Integer complexityLevel = 1;
     
     @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
     
     @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
+    @Column(name = "updated_at")
     private LocalDateTime updatedAt;
-    
-    @OneToMany(mappedBy = "algorithm", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<TradingSignal> signals = new HashSet<>();
-    
-    @OneToMany(mappedBy = "algorithm", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<UserAlgorithmSubscription> subscriptions = new HashSet<>();
 }

@@ -1,78 +1,61 @@
 package com.tradingplatform.model.entity;
 
+import com.tradingplatform.model.enums.OrderSide;
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(name = "trades", indexes = {
-    @Index(name = "idx_user_id", columnList = "user_id"),
-    @Index(name = "idx_company_id", columnList = "company_id"),
-    @Index(name = "idx_created_at", columnList = "created_at")
+    @Index(name = "idx_trades_user", columnList = "user_id,executed_at")
 })
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class Trade {
     
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
     
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "order_id")
+    private Order order;
+    
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
     
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "company_id", nullable = false)
     private Company company;
     
-    @Column(name = "quantity", precision = 19, scale = 4, nullable = false)
-    private BigDecimal quantity;
+    @Column(nullable = false)
+    private Integer quantity;
     
-    @Column(name = "entry_price", precision = 19, scale = 4, nullable = false)
-    private BigDecimal entryPrice;
+    @Column(precision = 10, scale = 2, nullable = false)
+    private BigDecimal price;
     
-    @Column(name = "exit_price", precision = 19, scale = 4)
-    private BigDecimal exitPrice;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private OrderSide side;
     
-    @Column(name = "profit_loss", precision = 19, scale = 2)
-    private BigDecimal profitLoss;
+    @Column(name = "total_amount", precision = 15, scale = 2, nullable = false)
+    private BigDecimal totalAmount;
     
-    @Column(name = "profit_loss_percent", precision = 10, scale = 2)
-    private BigDecimal profitLossPercent;
-    
-    @Column(name = "commission", precision = 19, scale = 2)
-    private BigDecimal commission;
-    
-    @Column(name = "entry_order_id")
-    private Long entryOrderId;
-    
-    @Column(name = "exit_order_id")
-    private Long exitOrderId;
-    
-    @Column(name = "is_open", columnDefinition = "boolean default true")
-    private Boolean isOpen;
+    @Column(precision = 10, scale = 2)
+    @Builder.Default
+    private BigDecimal commission = BigDecimal.ZERO;
     
     @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-    
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private LocalDateTime updatedAt;
-    
-    @Column(name = "closed_at")
-    private LocalDateTime closedAt;
-    
-    @Column(name = "strategy_used", length = 255)
-    private String strategyUsed;
-    
-    @Column(name = "notes", columnDefinition = "TEXT")
-    private String notes;
+    @Column(name = "executed_at", updatable = false)
+    private LocalDateTime executedAt;
 }

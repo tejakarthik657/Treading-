@@ -1,34 +1,51 @@
 package com.tradingplatform.model.entity;
 
+import com.tradingplatform.model.enums.CompanySector;
+import com.tradingplatform.model.enums.CompanyStatus;
 import jakarta.persistence.*;
-import lombok.*;
+import jakarta.validation.constraints.NotBlank;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
-import com.tradingplatform.model.enums.CompanySector;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.UUID;
 
 @Entity
-@Table(name = "companies", indexes = {
-    @Index(name = "idx_symbol", columnList = "symbol", unique = true),
-    @Index(name = "idx_sector", columnList = "sector")
-})
+@Table(
+    name = "companies",
+    indexes = {
+        @Index(name = "idx_company_symbol", columnList = "symbol"),
+        @Index(name = "idx_company_sector", columnList = "sector"),
+        @Index(name = "idx_company_status", columnList = "status"),
+        @Index(name = "idx_company_created_at", columnList = "created_at"),
+        @Index(name = "idx_company_price_updated", columnList = "price_updated_at"),
+        @Index(name = "idx_symbol_sector", columnList = "symbol, sector")
+    },
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_company_symbol", columnNames = "symbol")
+    }
+)
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class Company {
     
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
     
-    @Column(unique = true, nullable = false, length = 10)
+    @NotBlank
+    @Column(unique = true, nullable = false, length = 20)
     private String symbol;
     
+    @NotBlank
     @Column(nullable = false, length = 255)
     private String name;
     
@@ -36,20 +53,21 @@ public class Company {
     private String description;
     
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private CompanySector sector;
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private CompanySector sector = CompanySector.TECH;
     
-    @Column(name = "market_cap", precision = 19, scale = 2)
-    private BigDecimal marketCap;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private CompanyStatus status = CompanyStatus.ACTIVE;
     
-    @Column(name = "employees")
-    private Long employees;
+    // Company Information
+    @Column(name = "headquarters", length = 255)
+    private String headquarters;
     
     @Column(name = "founded_year")
     private Integer foundedYear;
-    
-    @Column(name = "headquarters", length = 255)
-    private String headquarters;
     
     @Column(name = "website_url", length = 500)
     private String websiteUrl;
@@ -60,6 +78,29 @@ public class Company {
     @Column(name = "ceo_name", length = 255)
     private String ceoName;
     
+    @Column(name = "employees")
+    private Long employees;
+    
+    // Financial Metrics
+    @Column(name = "market_cap", precision = 19, scale = 2)
+    private BigDecimal marketCap;
+    
+    @Column(name = "pe_ratio", precision = 10, scale = 2)
+    private BigDecimal peRatio;
+    
+    @Column(name = "dividend_yield", precision = 10, scale = 4)
+    private BigDecimal dividendYield;
+    
+    @Column(name = "debt_to_equity", precision = 10, scale = 4)
+    private BigDecimal debtToEquity;
+    
+    @Column(name = "current_ratio", precision = 10, scale = 4)
+    private BigDecimal currentRatio;
+    
+    @Column(name = "beta_coefficient", precision = 10, scale = 4)
+    private BigDecimal betaCoefficient;
+    
+    // Price Information
     @Column(name = "current_price", precision = 19, scale = 4)
     private BigDecimal currentPrice;
     
@@ -78,15 +119,26 @@ public class Company {
     @Column(name = "52_week_low", precision = 19, scale = 4)
     private BigDecimal fiftyTwoWeekLow;
     
-    @Column(name = "dividend_yield", precision = 10, scale = 4)
-    private BigDecimal dividendYield;
+    // Data Quality & Tracking
+    @Column(name = "price_updated_at")
+    private LocalDateTime priceUpdatedAt;
     
-    @Column(name = "pe_ratio", precision = 10, scale = 2)
-    private BigDecimal peRatio;
+    @Column(name = "last_dividend_date")
+    private LocalDate lastDividendDate;
     
-    @Column(name = "is_active", columnDefinition = "boolean default true")
-    private Boolean isActive;
+    @Column(name = "data_source", length = 50)
+    private String dataSource;
     
+    // Simulation Parameters
+    @Column(name = "volatility", precision = 10, scale = 4)
+    @Builder.Default
+    private BigDecimal volatility = new BigDecimal("0.02");
+    
+    @Column(name = "drift", precision = 10, scale = 4)
+    @Builder.Default
+    private BigDecimal drift = new BigDecimal("0.0001");
+    
+    // Audit Fields
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -95,18 +147,30 @@ public class Company {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
     
-    @OneToMany(mappedBy = "company", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<StockPrice> stockPrices = new HashSet<>();
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
     
-    @OneToMany(mappedBy = "company", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<LiveQuote> liveQuotes = new HashSet<>();
+    @Version
+    @Column(name = "version")
+    @Builder.Default
+    private Long version = 0L;
     
-    @OneToMany(mappedBy = "company", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<PortfolioHolding> portfolioHoldings = new HashSet<>();
+    // Helper Methods
+    public boolean isActive() {
+        return status == CompanyStatus.ACTIVE && deletedAt == null;
+    }
     
-    @OneToMany(mappedBy = "company", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<Order> orders = new HashSet<>();
+    public boolean isPriceStale(int minutesThreshold) {
+        if (priceUpdatedAt == null) return true;
+        return LocalDateTime.now().minusMinutes(minutesThreshold).isAfter(priceUpdatedAt);
+    }
     
-    @OneToMany(mappedBy = "company", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private Set<TradingSignal> signals = new HashSet<>();
+    public BigDecimal getYearlyReturn() {
+        if (previousClose == null || fiftyTwoWeekLow == null) {
+            return BigDecimal.ZERO;
+        }
+        return previousClose.subtract(fiftyTwoWeekLow)
+            .divide(fiftyTwoWeekLow, 4, java.math.RoundingMode.HALF_UP)
+            .multiply(new BigDecimal("100"));
+    }
 }

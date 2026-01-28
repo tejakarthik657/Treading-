@@ -1,49 +1,55 @@
 package com.tradingplatform.model.entity;
 
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.UUID;
 
 @Entity
 @Table(name = "notifications", indexes = {
-    @Index(name = "idx_user_id", columnList = "user_id"),
-    @Index(name = "idx_created_at", columnList = "created_at")
+    @Index(name = "idx_notifications_user", columnList = "user_id,created_at")
 })
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class Notification {
     
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
     
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
     
-    @Column(name = "title", nullable = false, length = 255)
-    private String title;
-    
-    @Column(name = "message", columnDefinition = "TEXT")
-    private String message;
-    
-    @Column(name = "type", length = 50)
+    @Column(nullable = false)
     private String type;
     
-    @Column(name = "is_read", columnDefinition = "boolean default false")
-    private Boolean isRead;
+    @Column(nullable = false)
+    private String title;
     
-    @Column(name = "action_url", length = 500)
-    private String actionUrl;
+    @Column(columnDefinition = "TEXT")
+    private String message;
     
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
+    @Column(columnDefinition = "jsonb")
+    @Convert(converter = com.tradingplatform.util.MapToJsonConverter.class)
+    private Map<String, Object> data;
+    
+    @Column(name = "is_read")
+    @Builder.Default
+    private Boolean isRead = false;
     
     @Column(name = "read_at")
     private LocalDateTime readAt;
+    
+    @CreationTimestamp
+    @Column(name = "created_at", updatable = false)
+    private LocalDateTime createdAt;
 }
