@@ -1,77 +1,124 @@
 package com.tradingplatform.algorithm.strategies;
 
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
 import com.tradingplatform.algorithm.TradingStrategy;
 import com.tradingplatform.algorithm.indicators.TechnicalIndicators;
-import com.tradingplatform.model.dto.response.SignalResponse;
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.SignalStrength;
 import com.tradingplatform.model.enums.SignalType;
-
+import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
+import java.util.stream.Collectors;
 
+@Component
 public class SmaCrossoverStrategy implements TradingStrategy {
     
-    private int shortPeriod = 20;
-    private int longPeriod = 50;
+    private static final int SHORT_PERIOD = 20;
+    private static final int LONG_PERIOD = 50;
     
     @Override
-    public String getName() {
-        return "SMA Crossover Strategy";
-    }
-    
-    @Override
-    public String getDescription() {
-        return "Simple Moving Average crossover strategy - BUY on golden cross, SELL on death cross";
-    }
-    
-    @Override
-    public SignalResponse generateSignal(List<BigDecimal> prices, List<Long> volumes, BigDecimal currentPrice) {
-        if (!validate(prices)) return null;
+    public TradingSignal generateSignal(Company company, List<StockPrice> historicalData) {
+        if (historicalData.size() < LONG_PERIOD) {
+            return null;
+        }
         
-        BigDecimal shortSMA = TechnicalIndicators.sma(prices, shortPeriod);
-        BigDecimal longSMA = TechnicalIndicators.sma(prices, longPeriod);
-        BigDecimal prevShortSMA = TechnicalIndicators.sma(prices.subList(0, prices.size() - 1), shortPeriod);
-        BigDecimal prevLongSMA = TechnicalIndicators.sma(prices.subList(0, prices.size() - 1), longPeriod);
+        List<BigDecimal> closePrices = historicalData.stream()
+                .map(StockPrice::getClose)
+                .collect(Collectors.toList());
         
+        BigDecimal sma20 = TechnicalIndicators.SMA(closePrices, SHORT_PERIOD);
+        BigDecimal sma50 = TechnicalIndicators.SMA(closePrices, LONG_PERIOD);
+        
+        if (sma20 == null || sma50 == null) {
+            return null;
+        }
+        
+        BigDecimal currentPrice = closePrices.get(closePrices.size() - 1);
         SignalType signalType = SignalType.HOLD;
-        BigDecimal strength = BigDecimal.ZERO;
+        SignalStrength strength = SignalStrength.WEAK;
+        String reasoning = "";
         
-        // Golden Cross
-        if (prevShortSMA.compareTo(prevLongSMA) <= 0 && shortSMA.compareTo(longSMA) > 0) {
-            signalType = SignalType.STRONG_BUY;
-            strength = shortSMA.subtract(longSMA).divide(longSMA, 4, java.math.RoundingMode.HALF_UP).multiply(new BigDecimal(100));
-        }
-        // Death Cross
-        else if (prevShortSMA.compareTo(prevLongSMA) >= 0 && shortSMA.compareTo(longSMA) < 0) {
-            signalType = SignalType.STRONG_SELL;
-            strength = longSMA.subtract(shortSMA).divide(longSMA, 4, java.math.RoundingMode.HALF_UP).multiply(new BigDecimal(100));
+        // Golden Cross: SMA20 > SMA50 = BUY
+        if (sma20.compareTo(sma50) > 0) {
+            signalType = SignalType.BUY;
+            BigDecimal diff = sma20.subtract(sma50).abs();
+            BigDecimal diffPercent = diff.divide(sma50, 4, java.math.RoundingMode.HALF_UP)
+                    .multiply(BigDecimal.valueOf(100));
+            
+            if (diffPercent.compareTo(BigDecimal.valueOf(2)) > 0) {
+                strength = SignalStrength.STRONG;
+            } else if (diffPercent.compareTo(BigDecimal.valueOf(0.5)) > 0) {
+                strength = SignalStrength.MODERATE;
+            }
+            
+            reasoning = String.format("Golden Cross detected: 20-day SMA ($%.2f) crossed above 50-day SMA ($%.2f). " +
+                    "This indicates bullish momentum.", sma20, sma50);
+            
+        // Death Cross: SMA20 < SMA50 = SELL
+        } else if (sma20.compareTo(sma50) < 0) {
+            signalType = SignalType.SELL;
+            BigDecimal diff = sma50.subtract(sma20).abs();
+            BigDecimal diffPercent = diff.divide(sma50, 4, java.math.RoundingMode.HALF_UP)
+                    .multiply(BigDecimal.valueOf(100));
+            
+            if (diffPercent.compareTo(BigDecimal.valueOf(2)) > 0) {
+                strength = SignalStrength.STRONG;
+            } else if (diffPercent.compareTo(BigDecimal.valueOf(0.5)) > 0) {
+                strength = SignalStrength.MODERATE;
+            }
+            
+            reasoning = String.format("Death Cross detected: 20-day SMA ($%.2f) crossed below 50-day SMA ($%.2f). " +
+                    "This indicates bearish momentum.", sma20, sma50);
         }
         
-        return SignalResponse.builder()
-            .signalType(signalType)
-            .signalStrength(strength)
-            .confidenceScore(new BigDecimal("0.85"))
-            .priceAtSignal(currentPrice)
-            .targetPrice(currentPrice.multiply(new BigDecimal("1.05")))
-            .stopLossPrice(currentPrice.multiply(new BigDecimal("0.97")))
-            .timeframe("Daily")
-            .createdAt(LocalDateTime.now())
-            .build();
+        if (signalType == SignalType.HOLD) {
+            return null;
+        }
+        
+        BigDecimal confidence = strength == SignalStrength.STRONG ? BigDecimal.valueOf(80) :
+                               strength == SignalStrength.MODERATE ? BigDecimal.valueOf(65) :
+                               BigDecimal.valueOf(45);
+        
+        return TradingSignal.builder()
+                .company(company)
+                .signalType(signalType)
+                .strength(strength)
+                .confidence(confidence)
+                .entryPrice(currentPrice)
+                .targetPrice(signalType == SignalType.BUY ? 
+                        currentPrice.multiply(BigDecimal.valueOf(1.05)) : 
+                        currentPrice.multiply(BigDecimal.valueOf(0.95)))
+                .stopLoss(signalType == SignalType.BUY ?
+                        currentPrice.multiply(BigDecimal.valueOf(0.97)) :
+                        currentPrice.multiply(BigDecimal.valueOf(1.03)))
+                .reasoning(reasoning)
+                .build();
     }
     
     @Override
-    public void initialize(Map<String, Object> parameters) {
-        if (parameters.containsKey("shortPeriod")) {
-            shortPeriod = ((Number) parameters.get("shortPeriod")).intValue();
-        }
-        if (parameters.containsKey("longPeriod")) {
-            longPeriod = ((Number) parameters.get("longPeriod")).intValue();
-        }
+    public String getStrategyName() {
+        return "SMA Crossover";
     }
     
     @Override
-    public boolean validate(List<BigDecimal> prices) {
-        return prices != null && prices.size() >= longPeriod + 1;
+    public String getStrategyCode() {
+        return "SMA_CROSSOVER";
     }
 }

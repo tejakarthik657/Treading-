@@ -1,40 +1,44 @@
 package com.tradingplatform.model.dto.request;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-import com.tradingplatform.model.enums.OrderType;
-import com.tradingplatform.model.enums.OrderSide;
-
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
 import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
+import com.tradingplatform.model.enums.*;
+import jakarta.validation.constraints.*;
+import lombok.Data;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
 
 @Data
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
 public class CreateOrderRequest {
+    @NotNull
+    private UUID companyId;
     
-    @NotNull(message = "Company ID is required")
-    @Positive(message = "Company ID must be positive")
-    private Long companyId;
-    
-    @NotNull(message = "Order type is required")
+    @NotNull
     private OrderType orderType;
     
-    @NotNull(message = "Order side is required")
+    @NotNull
     private OrderSide side;
     
-    @NotNull(message = "Quantity is required")
-    @Positive(message = "Quantity must be positive")
-    private BigDecimal quantity;
+    @Min(1)
+    @NotNull
+    private Integer quantity;
     
-    private BigDecimal limitPrice;
-    
-    private BigDecimal stopPrice;
-    
-    private String notes;
+    private BigDecimal price; // For limit orders
+    private BigDecimal stopPrice; // For stop orders
 }

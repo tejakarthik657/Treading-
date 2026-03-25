@@ -1,25 +1,30 @@
 package com.tradingplatform.repository;
 
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
 import com.tradingplatform.model.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-
 import java.util.Optional;
+import java.util.UUID;
 
 @Repository
-public interface UserRepository extends JpaRepository<User, Long> {
-    
-    Optional<User> findByUsername(String username);
-    
+public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmail(String email);
-    
-    Optional<User> findByUsernameOrEmail(String username, String email);
-    
-    @Query("SELECT CASE WHEN COUNT(u) > 0 THEN true ELSE false END FROM User u WHERE u.username = :username OR u.email = :email")
-    boolean existsByUsernameOrEmail(@Param("username") String username, @Param("email") String email);
-    
-    @Query("SELECT u FROM User u WHERE u.isActive = true")
-    java.util.List<User> findAllActiveUsers();
+    Boolean existsByEmail(String email);
 }

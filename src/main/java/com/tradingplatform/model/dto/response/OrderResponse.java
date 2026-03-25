@@ -1,49 +1,48 @@
 package com.tradingplatform.model.dto.response;
 
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import com.tradingplatform.model.enums.OrderStatus;
-import com.tradingplatform.model.enums.OrderType;
-import com.tradingplatform.model.enums.OrderSide;
-
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
 
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class OrderResponse {
-    
-    private Long id;
-    
-    private Long companyId;
-    
-    private String symbol;
-    
-    private OrderType orderType;
-    
-    private OrderSide side;
-    
-    private OrderStatus status;
-    
-    private BigDecimal quantity;
-    
-    private BigDecimal filledQuantity;
-    
-    private BigDecimal limitPrice;
-    
-    private BigDecimal stopPrice;
-    
+    private UUID id;
+    private String companySymbol;
+    private String companyName;
+    private String orderType;
+    private String side;
+    private String status;
+    private Integer quantity;
+    private Integer filledQuantity;
+    private BigDecimal price;
     private BigDecimal averageFillPrice;
-    
+    private BigDecimal totalCost;
     private BigDecimal commission;
-    
-    private BigDecimal totalValue;
-    
     private LocalDateTime createdAt;
-    
-    private LocalDateTime executedAt;
+    private LocalDateTime filledAt;
 }

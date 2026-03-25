@@ -1,86 +1,97 @@
 package com.tradingplatform.algorithm.strategies;
 
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
 import com.tradingplatform.algorithm.TradingStrategy;
 import com.tradingplatform.algorithm.indicators.TechnicalIndicators;
-import com.tradingplatform.model.dto.response.SignalResponse;
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.SignalStrength;
 import com.tradingplatform.model.enums.SignalType;
-
+import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
+import java.util.stream.Collectors;
 
+// =====================================================
+// 4. MACD STRATEGY
+// =====================================================
+@Component
 public class MacdStrategy implements TradingStrategy {
     
-    private int fastPeriod = 12;
-    private int slowPeriod = 26;
-    private int signalPeriod = 9;
-    
     @Override
-    public String getName() {
-        return "MACD Strategy";
-    }
-    
-    @Override
-    public String getDescription() {
-        return "MACD (Moving Average Convergence Divergence) - BUY on signal line crossover";
-    }
-    
-    @Override
-    public SignalResponse generateSignal(List<BigDecimal> prices, List<Long> volumes, BigDecimal currentPrice) {
-        if (!validate(prices)) return null;
+    public TradingSignal generateSignal(Company company, List<StockPrice> historicalData) {
+        if (historicalData.size() < 26) {
+            return null;
+        }
         
-        BigDecimal[] macd = TechnicalIndicators.macd(prices, fastPeriod, slowPeriod, signalPeriod);
+        List<BigDecimal> closePrices = historicalData.stream()
+                .map(StockPrice::getClose)
+                .collect(Collectors.toList());
+        
+        BigDecimal[] macd = TechnicalIndicators.MACD(closePrices, 12, 26, 9);
+        if (macd == null) {
+            return null;
+        }
+        
         BigDecimal macdLine = macd[0];
         BigDecimal signalLine = macd[1];
-        BigDecimal histogram = macdLine.subtract(signalLine);
+        BigDecimal currentPrice = closePrices.get(closePrices.size() - 1);
         
-        BigDecimal[] prevMacd = TechnicalIndicators.macd(
-            prices.subList(0, prices.size() - 1), fastPeriod, slowPeriod, signalPeriod
-        );
-        BigDecimal prevHistogram = prevMacd[0].subtract(prevMacd[1]);
-        
-        SignalType signalType = SignalType.HOLD;
-        BigDecimal strength = BigDecimal.ZERO;
-        
-        // Bullish crossover
-        if (prevHistogram.compareTo(BigDecimal.ZERO) <= 0 && histogram.compareTo(BigDecimal.ZERO) > 0) {
-            signalType = SignalType.BUY;
-            strength = histogram.abs().divide(macdLine.abs(), 4, java.math.RoundingMode.HALF_UP).multiply(new BigDecimal(100));
-        }
-        // Bearish crossover
-        else if (prevHistogram.compareTo(BigDecimal.ZERO) >= 0 && histogram.compareTo(BigDecimal.ZERO) < 0) {
-            signalType = SignalType.SELL;
-            strength = histogram.abs().divide(macdLine.abs(), 4, java.math.RoundingMode.HALF_UP).multiply(new BigDecimal(100));
+        // MACD crosses above signal line: BUY
+        if (macdLine.compareTo(signalLine) > 0 && macdLine.compareTo(BigDecimal.ZERO) > 0) {
+            return TradingSignal.builder()
+                    .company(company)
+                    .signalType(SignalType.BUY)
+                    .strength(SignalStrength.MODERATE)
+                    .confidence(BigDecimal.valueOf(72))
+                    .entryPrice(currentPrice)
+                    .targetPrice(currentPrice.multiply(BigDecimal.valueOf(1.05)))
+                    .stopLoss(currentPrice.multiply(BigDecimal.valueOf(0.98)))
+                    .reasoning(String.format("MACD (%.4f) crossed above signal line (%.4f). Bullish momentum.",
+                            macdLine, signalLine))
+                    .build();
         }
         
-        return SignalResponse.builder()
-            .signalType(signalType)
-            .signalStrength(strength)
-            .confidenceScore(new BigDecimal("0.80"))
-            .priceAtSignal(currentPrice)
-            .targetPrice(currentPrice.multiply(new BigDecimal("1.06")))
-            .stopLossPrice(currentPrice.multiply(new BigDecimal("0.96")))
-            .timeframe("Daily")
-            .createdAt(LocalDateTime.now())
-            .build();
+        // MACD crosses below signal line: SELL
+        if (macdLine.compareTo(signalLine) < 0 && macdLine.compareTo(BigDecimal.ZERO) < 0) {
+            return TradingSignal.builder()
+                    .company(company)
+                    .signalType(SignalType.SELL)
+                    .strength(SignalStrength.MODERATE)
+                    .confidence(BigDecimal.valueOf(72))
+                    .entryPrice(currentPrice)
+                    .targetPrice(currentPrice.multiply(BigDecimal.valueOf(0.95)))
+                    .stopLoss(currentPrice.multiply(BigDecimal.valueOf(1.02)))
+                    .reasoning(String.format("MACD (%.4f) crossed below signal line (%.4f). Bearish momentum.",
+                            macdLine, signalLine))
+                    .build();
+        }
+        
+        return null;
     }
     
     @Override
-    public void initialize(Map<String, Object> parameters) {
-        if (parameters.containsKey("fastPeriod")) {
-            fastPeriod = ((Number) parameters.get("fastPeriod")).intValue();
-        }
-        if (parameters.containsKey("slowPeriod")) {
-            slowPeriod = ((Number) parameters.get("slowPeriod")).intValue();
-        }
-        if (parameters.containsKey("signalPeriod")) {
-            signalPeriod = ((Number) parameters.get("signalPeriod")).intValue();
-        }
+    public String getStrategyName() {
+        return "MACD Signal";
     }
     
     @Override
-    public boolean validate(List<BigDecimal> prices) {
-        return prices != null && prices.size() >= slowPeriod + signalPeriod;
+    public String getStrategyCode() {
+        return "MACD_SIGNAL";
     }
 }

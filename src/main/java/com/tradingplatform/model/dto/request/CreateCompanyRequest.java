@@ -1,49 +1,60 @@
 package com.tradingplatform.model.dto.request;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-import com.tradingplatform.model.enums.CompanySector;
-
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
 import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
+import com.tradingplatform.model.enums.*;
+import jakarta.validation.constraints.*;
+import lombok.Data;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
 
 @Data
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
 public class CreateCompanyRequest {
-    
-    @NotBlank(message = "Symbol is required")
+    @NotBlank
+    @Size(min = 1, max = 10)
     private String symbol;
     
-    @NotBlank(message = "Company name is required")
+    @NotBlank
     private String name;
     
-    @NotBlank(message = "Description is required")
-    private String description;
-    
-    @NotNull(message = "Sector is required")
+    @NotNull
     private CompanySector sector;
     
-    private BigDecimal marketCap;
+    private String description;
+    private String industry;
     
-    private Long employees;
+    @NotNull
+    @DecimalMin("0.01")
+    private BigDecimal ipoPrice;
     
-    private Integer foundedYear;
+    @DecimalMin("0.001")
+    @DecimalMax("0.3")
+    private BigDecimal volatility;
     
-    private String headquarters;
-    
-    private String websiteUrl;
+    @DecimalMin("-0.01")
+    @DecimalMax("0.01")
+    private BigDecimal drift;
     
     private String logoUrl;
-    
-    private String ceoName;
-    
-    @NotNull(message = "Initial price is required")
-    @Positive(message = "Initial price must be positive")
-    private BigDecimal currentPrice;
+    private String website;
+    private Integer foundedYear;
+    private String headquarters;
+    private String ceo;
+    private Integer employees;
 }

@@ -1,66 +1,80 @@
 package com.tradingplatform.model.entity;
 
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
 
-import java.time.LocalDateTime;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
 
 @Entity
 @Table(name = "user_preferences")
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class UserPreferences {
     
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
     
-    @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id", nullable = false, unique = true)
+    @OneToOne
+    @JoinColumn(name = "user_id", unique = true)
     private User user;
     
-    @Column(name = "notify_on_signal", columnDefinition = "boolean default true")
-    private Boolean notifyOnSignal;
+    @Column(length = 20)
+    @Builder.Default
+    private String theme = "dark";
     
-    @Column(name = "notify_on_trade", columnDefinition = "boolean default true")
-    private Boolean notifyOnTrade;
+    @Column(name = "notifications_enabled")
+    @Builder.Default
+    private Boolean notificationsEnabled = true;
     
-    @Column(name = "notify_on_portfolio_update", columnDefinition = "boolean default true")
-    private Boolean notifyOnPortfolioUpdate;
+    @Column(name = "email_alerts")
+    @Builder.Default
+    private Boolean emailAlerts = true;
     
-    @Column(name = "dark_mode", columnDefinition = "boolean default false")
-    private Boolean darkMode;
+    @Column(name = "trading_alerts")
+    @Builder.Default
+    private Boolean tradingAlerts = true;
     
-    @Column(name = "theme", length = 50)
-    private String theme;
+    @Column(name = "preferred_language", length = 10)
+    @Builder.Default
+    private String preferredLanguage = "en";
     
-    @Column(name = "language", length = 10)
-    private String language;
+    @Column(length = 50)
+    @Builder.Default
+    private String timezone = "UTC";
     
-    @Column(name = "timezone", length = 50)
-    private String timezone;
-    
-    @Column(name = "risk_level", length = 50)
-    private String riskLevel;
-    
-    @Column(name = "preferred_chart_type", length = 50)
-    private String preferredChartType;
-    
-    @Column(name = "two_factor_enabled", columnDefinition = "boolean default false")
-    private Boolean twoFactorEnabled;
-    
-    @Column(name = "hide_portfolio", columnDefinition = "boolean default false")
-    private Boolean hidePortfolio;
+    @Column(name = "dashboard_layout", columnDefinition = "jsonb")
+    @Convert(converter = MapToJsonConverter.class)
+    private Map<String, Object> dashboardLayout;
     
     @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
     
     @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
+    @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 }

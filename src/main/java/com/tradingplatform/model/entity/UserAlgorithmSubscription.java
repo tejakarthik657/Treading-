@@ -1,48 +1,61 @@
 package com.tradingplatform.model.entity;
 
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
 
-import java.time.LocalDateTime;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
 
 @Entity
-@Table(name = "user_algorithm_subscriptions", indexes = {
-    @Index(name = "idx_user_algorithm", columnList = "user_id,algorithm_id", unique = true)
-})
+@Table(name = "user_algorithm_subscriptions",
+       uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "algorithm_id"}))
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class UserAlgorithmSubscription {
     
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
     
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
     
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "algorithm_id", nullable = false)
     private TradingAlgorithm algorithm;
     
-    @Column(name = "is_active", columnDefinition = "boolean default true")
-    private Boolean isActive;
+    @Column(name = "is_active")
+    @Builder.Default
+    private Boolean isActive = true;
     
-    @Column(name = "follow_signals", columnDefinition = "boolean default true")
-    private Boolean followSignals;
-    
-    @Column(name = "auto_trade", columnDefinition = "boolean default false")
-    private Boolean autoTrade;
+    @Column(name = "custom_parameters", columnDefinition = "jsonb")
+    @Convert(converter = MapToJsonConverter.class)
+    private Map<String, Object> customParameters;
     
     @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-    
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private LocalDateTime updatedAt;
+    @Column(name = "subscribed_at", updatable = false)
+    private LocalDateTime subscribedAt;
 }

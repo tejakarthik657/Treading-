@@ -1,0 +1,11 @@
+﻿.\mvnw : Error: could not open `C:\Program 
+Files\Java\jre1.8.0_202\lib\amd64\jvm.cfg'
+At line:1 char:1
++ .\mvnw compile > compile_out.txt 2>&1
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Er 
+   ror: could no...\amd64\jvm.cfg':String) [],  
+   RemoteException
+    + FullyQualifiedErrorId : NativeCommandErro 
+   r
+ 

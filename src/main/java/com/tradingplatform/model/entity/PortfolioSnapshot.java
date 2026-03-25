@@ -1,55 +1,66 @@
 package com.tradingplatform.model.entity;
 
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
-
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
 
 @Entity
-@Table(name = "portfolio_snapshots", indexes = {
-    @Index(name = "idx_user_date", columnList = "user_id,snapshot_date"),
-    @Index(name = "idx_snapshot_date", columnList = "snapshot_date")
-})
+@Table(name = "portfolio_snapshots",
+       uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "snapshot_date"}))
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class PortfolioSnapshot {
     
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
     
-    @Column(name = "user_id", nullable = false)
-    private Long userId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
     
-    @Column(name = "snapshot_date", nullable = false)
-    private LocalDateTime snapshotDate;
-    
-    @Column(name = "total_value", precision = 19, scale = 2, nullable = false)
+    @Column(name = "total_value", precision = 15, scale = 2, nullable = false)
     private BigDecimal totalValue;
     
-    @Column(name = "cash_balance", precision = 19, scale = 2)
+    @Column(name = "cash_balance", precision = 15, scale = 2, nullable = false)
     private BigDecimal cashBalance;
     
-    @Column(name = "stocks_value", precision = 19, scale = 2)
-    private BigDecimal stocksValue;
+    @Column(name = "invested_amount", precision = 15, scale = 2, nullable = false)
+    private BigDecimal investedAmount;
     
-    @Column(name = "total_profit_loss", precision = 19, scale = 2)
-    private BigDecimal totalProfitLoss;
+    @Column(name = "total_pnl", precision = 15, scale = 2, nullable = false)
+    private BigDecimal totalPnl;
     
-    @Column(name = "total_profit_loss_percent", precision = 10, scale = 2)
-    private BigDecimal totalProfitLossPercent;
+    @Column(name = "day_pnl", precision = 15, scale = 2)
+    private BigDecimal dayPnl;
     
-    @Column(name = "dividend_earned", precision = 19, scale = 2)
-    private BigDecimal dividendEarned;
+    @Column(name = "snapshot_date", nullable = false)
+    private LocalDate snapshotDate;
     
-    @Column(name = "number_of_holdings")
-    private Integer numberOfHoldings;
-    
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "created_at")
     private LocalDateTime createdAt;
 }

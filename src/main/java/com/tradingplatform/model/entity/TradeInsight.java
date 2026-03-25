@@ -1,52 +1,73 @@
 package com.tradingplatform.model.entity;
 
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
-import io.hypersistence.utils.hibernate.type.json.JsonType;
-import org.hibernate.annotations.Type;
-
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
 import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
-import java.util.Map;
+import java.util.UUID;
 
 @Entity
 @Table(name = "trade_insights")
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class TradeInsight {
     
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
     
-    @Column(name = "title", nullable = false, length = 255)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+    
+    @Column(nullable = false)
+    private String type; // RISK, BEHAVIOR, PERFORMANCE, EDUCATION
+    
+    @Column(nullable = false)
+    private String severity; // INFO, WARNING, CRITICAL
+    
+    @Column(nullable = false)
     private String title;
     
-    @Column(name = "description", columnDefinition = "TEXT")
-    private String description;
+    @Column(columnDefinition = "TEXT", nullable = false)
+    private String message;
     
-    @Type(JsonType.class)
-    @Column(name = "data", columnDefinition = "jsonb")
-    private Map<String, Object> data;
+    @Column(columnDefinition = "TEXT")
+    private String recommendation;
     
-    @Column(name = "insight_type", length = 100)
-    private String insightType;
+    private Integer impactScore; // 1-100
     
-    @Column(name = "priority")
-    private Integer priority;
+    @Column(name = "is_read")
+    @Builder.Default
+    private Boolean isRead = false;
     
-    @Column(name = "is_published", columnDefinition = "boolean default false")
-    private Boolean isPublished;
+    @Column(name = "is_dismissed")
+    @Builder.Default
+    private Boolean isDismissed = false;
     
     @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
-    
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private LocalDateTime updatedAt;
 }

@@ -1,77 +1,120 @@
 package com.tradingplatform.controller;
 
-import com.tradingplatform.model.entity.LiveQuote;
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
+import com.tradingplatform.model.entity.Company;
 import com.tradingplatform.model.entity.StockPrice;
-import com.tradingplatform.model.entity.News;
-import com.tradingplatform.model.dto.response.MarketDataResponse;
-import com.tradingplatform.model.dto.response.ApiResponse;
-import com.tradingplatform.repository.LiveQuoteRepository;
+import com.tradingplatform.model.enums.CompanyStatus;
+import com.tradingplatform.repository.CompanyRepository;
 import com.tradingplatform.repository.StockPriceRepository;
-import com.tradingplatform.repository.NewsRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
+// =====================================================
+// MarketController.java
+// =====================================================
 @RestController
 @RequestMapping("/api/market")
 @RequiredArgsConstructor
 public class MarketController {
     
+    private final CompanyRepository companyRepository;
     private final LiveQuoteRepository liveQuoteRepository;
-    private final StockPriceRepository stockPriceRepository;
     private final NewsRepository newsRepository;
     
-    @GetMapping("/quote/{symbol}")
-    public ResponseEntity<ApiResponse<MarketDataResponse>> getQuote(@PathVariable String symbol) {
-        return liveQuoteRepository.findByCompanySymbol(symbol)
-            .map(quote -> {
-                MarketDataResponse response = MarketDataResponse.builder()
-                    .symbol(quote.getCompany().getSymbol())
-                    .lastPrice(quote.getLastPrice())
-                    .bid(quote.getBid())
-                    .ask(quote.getAsk())
-                    .volume(quote.getVolume())
-                    .change(quote.getChange())
-                    .changePercent(quote.getChangePercent())
-                    .timestamp(quote.getLastUpdate())
-                    .build();
-                return ResponseEntity.ok(ApiResponse.success(response, "Quote retrieved"));
-            })
-            .orElseGet(() -> ResponseEntity.notFound().build());
-    }
-    
-    @GetMapping("/prices/{symbol}")
-    public ResponseEntity<ApiResponse<List<StockPrice>>> getPrices(
-            @PathVariable String symbol,
-            @RequestParam(required = false) Integer days) {
-        int limit = days != null ? days : 30;
-        List<StockPrice> prices = stockPriceRepository.findAll()
-            .stream()
-            .filter(p -> p.getCompany().getSymbol().equals(symbol))
-            .sorted((a, b) -> b.getPriceDate().compareTo(a.getPriceDate()))
-            .limit(limit)
-            .toList();
+    @GetMapping("/quotes")
+    public ResponseEntity<?> getQuotes(@RequestParam List<String> symbols) {
+        List<LiveQuote> quotes = new ArrayList<>();
         
-        return ResponseEntity.ok(ApiResponse.success(prices, "Prices retrieved"));
-    }
-    
-    @GetMapping("/news/{symbol}")
-    public ResponseEntity<ApiResponse<List<News>>> getNews(@PathVariable String symbol) {
-        List<News> news = newsRepository.findAll()
-            .stream()
-            .filter(n -> n.getCompany().getSymbol().equals(symbol))
-            .sorted((a, b) -> b.getNewsDate().compareTo(a.getNewsDate()))
-            .limit(10)
-            .toList();
+        for (String symbol : symbols) {
+            Company company = companyRepository.findBySymbol(symbol).orElse(null);
+            if (company != null) {
+                LiveQuote quote = liveQuoteRepository.findByCompany(company).orElse(null);
+                if (quote != null) {
+                    quotes.add(quote);
+                }
+            }
+        }
         
-        return ResponseEntity.ok(ApiResponse.success(news, "News retrieved"));
+        return ResponseEntity.ok(quotes);
     }
     
-    @GetMapping("/sentiment/{symbol}")
-    public ResponseEntity<ApiResponse<String>> getSentiment(@PathVariable String symbol) {
-        return ResponseEntity.ok(ApiResponse.success("POSITIVE", "Sentiment calculated"));
+    @GetMapping("/movers")
+    public ResponseEntity<?> getTopMovers() {
+        List<LiveQuote> topGainers = liveQuoteRepository.findTop10ByOrderByChangePercentDesc();
+        List<LiveQuote> topLosers = liveQuoteRepository.findTop10ByOrderByChangePercentAsc();
+        List<LiveQuote> mostActive = liveQuoteRepository.findTop10ByOrderByVolumeDesc();
+        
+        return ResponseEntity.ok(Map.of(
+                "topGainers", topGainers,
+                "topLosers", topLosers,
+                "mostActive", mostActive
+        ));
+    }
+    
+    @GetMapping("/news")
+    public ResponseEntity<?> getMarketNews(
+            @RequestParam(required = false) UUID companyId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        PageRequest pageRequest = PageRequest.of(page, size, Sort.by("publishedAt").descending());
+        
+        Page<News> news;
+        if (companyId != null) {
+            Company company = companyRepository.findById(companyId)
+                    .orElseThrow(() -> new RuntimeException("Company not found"));
+            news = newsRepository.findByCompany(company, pageRequest);
+        } else {
+            news = newsRepository.findAll(pageRequest);
+        }
+        
+        return ResponseEntity.ok(Map.of(
+                "news", news.getContent(),
+                "currentPage", news.getNumber(),
+                "totalPages", news.getTotalPages()
+        ));
+    }
+    
+    @GetMapping("/overview")
+    public ResponseEntity<?> getMarketOverview() {
+        long totalCompanies = companyRepository.countByStatus(CompanyStatus.ACTIVE);
+        
+        List<LiveQuote> allQuotes = liveQuoteRepository.findAll();
+        long advancers = allQuotes.stream()
+                .filter(q -> q.getChangePercent().compareTo(BigDecimal.ZERO) > 0)
+                .count();
+        long decliners = allQuotes.stream()
+                .filter(q -> q.getChangePercent().compareTo(BigDecimal.ZERO) < 0)
+                .count();
+        
+        return ResponseEntity.ok(Map.of(
+                "totalCompanies", totalCompanies,
+                "advancers", advancers,
+                "decliners", decliners,
+                "unchanged", totalCompanies - advancers - decliners,
+                "marketSentiment", advancers > decliners ? "BULLISH" : "BEARISH"
+        ));
     }
 }

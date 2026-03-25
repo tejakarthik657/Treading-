@@ -1,23 +1,33 @@
 package com.tradingplatform.repository;
 
-import com.tradingplatform.model.entity.UserMetrics;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-import org.springframework.stereotype.Repository;
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
 
+
+import com.tradingplatform.model.entity.UserMetrics;
+import com.tradingplatform.model.entity.User;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Repository
-public interface UserMetricsRepository extends JpaRepository<UserMetrics, Long> {
-    
-    Optional<UserMetrics> findByUserIdAndMetricDate(Long userId, LocalDate date);
-    
-    @Query("SELECT um FROM UserMetrics um WHERE um.user.id = :userId ORDER BY um.metricDate DESC")
-    List<UserMetrics> findByUserIdOrderByDateDesc(@Param("userId") Long userId);
-    
-    @Query("SELECT um FROM UserMetrics um WHERE um.user.id = :userId AND um.metricDate BETWEEN :startDate AND :endDate ORDER BY um.metricDate DESC")
-    List<UserMetrics> findByUserIdAndDateRange(@Param("userId") Long userId, @Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
+public interface UserMetricsRepository extends JpaRepository<UserMetrics, UUID> {
+    Optional<UserMetrics> findByUserAndDate(User user, LocalDate date);
+    List<UserMetrics> findByUserOrderByDateDesc(User user);
 }

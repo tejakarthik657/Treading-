@@ -1,15 +1,39 @@
 package com.tradingplatform.controller;
 
-import com.tradingplatform.model.entity.User;
-import com.tradingplatform.model.entity.UserPreferences;
-import com.tradingplatform.model.dto.response.UserResponseDTO;
-import com.tradingplatform.model.dto.response.ApiResponse;
-import com.tradingplatform.repository.UserRepository;
-import com.tradingplatform.repository.UserPreferencesRepository;
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
+import com.tradingplatform.model.entity.Company;
+import com.tradingplatform.model.entity.StockPrice;
+import com.tradingplatform.model.enums.CompanyStatus;
+import com.tradingplatform.repository.CompanyRepository;
+import com.tradingplatform.repository.StockPriceRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import java.util.List;
+import java.util.UUID;
 
+// =====================================================
+// UserController.java
+// =====================================================
 @RestController
 @RequestMapping("/api/users")
 @RequiredArgsConstructor
@@ -17,39 +41,63 @@ public class UserController {
     
     private final UserRepository userRepository;
     private final UserPreferencesRepository preferencesRepository;
+    private final WatchlistRepository watchlistRepository;
     
-    @GetMapping("/{userId}")
-    public ResponseEntity<ApiResponse<UserResponseDTO>> getUser(@PathVariable Long userId) {
-        return userRepository.findById(userId)
-            .map(user -> {
-                UserResponseDTO dto = UserResponseDTO.builder()
-                    .id(user.getId())
-                    .username(user.getUsername())
-                    .email(user.getEmail())
-                    .firstName(user.getFirstName())
-                    .lastName(user.getLastName())
-                    .role(user.getRole())
-                    .balance(user.getBalance())
-                    .createdAt(user.getCreatedAt())
-                    .lastLogin(user.getLastLogin())
-                    .build();
-                return ResponseEntity.ok(ApiResponse.success(dto, "User retrieved"));
-            })
-            .orElseGet(() -> ResponseEntity.notFound().build());
+    @GetMapping("/preferences")
+    public ResponseEntity<?> getPreferences(Authentication auth) {
+        User user = getCurrentUser(auth);
+        UserPreferences prefs = preferencesRepository.findByUser(user)
+                .orElse(null);
+        return ResponseEntity.ok(prefs);
     }
     
-    @GetMapping("/{userId}/preferences")
-    public ResponseEntity<ApiResponse<UserPreferences>> getPreferences(@PathVariable Long userId) {
-        return preferencesRepository.findByUserId(userId)
-            .map(prefs -> ResponseEntity.ok(ApiResponse.success(prefs, "Preferences retrieved")))
-            .orElseGet(() -> ResponseEntity.notFound().build());
+    @PutMapping("/preferences")
+    public ResponseEntity<?> updatePreferences(
+            Authentication auth,
+            @RequestBody UserPreferences preferences
+    ) {
+        User user = getCurrentUser(auth);
+        UserPreferences existing = preferencesRepository.findByUser(user)
+                .orElse(new UserPreferences());
+        
+        existing.setUser(user);
+        existing.setTheme(preferences.getTheme());
+        existing.setNotificationsEnabled(preferences.getNotificationsEnabled());
+        existing.setEmailAlerts(preferences.getEmailAlerts());
+        existing.setTradingAlerts(preferences.getTradingAlerts());
+        
+        preferencesRepository.save(existing);
+        
+        return ResponseEntity.ok(Map.of("message", "Preferences updated"));
     }
     
-    @PutMapping("/{userId}/preferences")
-    public ResponseEntity<ApiResponse<UserPreferences>> updatePreferences(
-            @PathVariable Long userId,
-            @RequestBody UserPreferences preferences) {
-        UserPreferences updated = preferencesRepository.save(preferences);
-        return ResponseEntity.ok(ApiResponse.success(updated, "Preferences updated"));
+    @GetMapping("/watchlists")
+    public ResponseEntity<?> getWatchlists(Authentication auth) {
+        User user = getCurrentUser(auth);
+        List<Watchlist> watchlists = watchlistRepository.findByUser(user);
+        return ResponseEntity.ok(watchlists);
+    }
+    
+    @PostMapping("/watchlists")
+    public ResponseEntity<?> createWatchlist(
+            Authentication auth,
+            @RequestBody Map<String, String> body
+    ) {
+        User user = getCurrentUser(auth);
+        
+        Watchlist watchlist = Watchlist.builder()
+                .user(user)
+                .name(body.get("name"))
+                .description(body.get("description"))
+                .build();
+        
+        watchlistRepository.save(watchlist);
+        
+        return ResponseEntity.status(201).json(watchlist);
+    }
+    
+    private User getCurrentUser(Authentication auth) {
+        return userRepository.findByEmail(auth.getName())
+                .orElseThrow(() -> new RuntimeException("User not found"));
     }
 }

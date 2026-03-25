@@ -1,30 +1,31 @@
 package com.tradingplatform.repository;
 
-import com.tradingplatform.model.entity.Trade;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-import org.springframework.stereotype.Repository;
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
 
-import java.time.LocalDateTime;
-import java.util.List;
+
+import com.tradingplatform.model.entity.Trade;
+import com.tradingplatform.model.entity.User;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+import java.util.UUID;
 
 @Repository
-public interface TradeRepository extends JpaRepository<Trade, Long> {
-    
-    List<Trade> findByUserId(Long userId);
-    
-    List<Trade> findByUserIdOrderByCreatedAtDesc(Long userId);
-    
-    @Query("SELECT t FROM Trade t WHERE t.user.id = :userId AND t.isOpen = true")
-    List<Trade> findOpenTradesByUserId(@Param("userId") Long userId);
-    
-    @Query("SELECT t FROM Trade t WHERE t.user.id = :userId AND t.isOpen = false")
-    List<Trade> findClosedTradesByUserId(@Param("userId") Long userId);
-    
-    @Query("SELECT t FROM Trade t WHERE t.user.id = :userId AND t.createdAt BETWEEN :startDate AND :endDate ORDER BY t.createdAt DESC")
-    List<Trade> findTradesByDateRange(@Param("userId") Long userId, @Param("startDate") LocalDateTime startDate, @Param("endDate") LocalDateTime endDate);
-    
-    @Query("SELECT COUNT(t) FROM Trade t WHERE t.user.id = :userId AND t.isOpen = true")
-    Long countOpenTrades(@Param("userId") Long userId);
+public interface TradeRepository extends JpaRepository<Trade, UUID> {
+    Page<Trade> findByUserOrderByExecutedAtDesc(User user, Pageable pageable);
 }

@@ -1,137 +1,171 @@
 package com.tradingplatform.service;
 
 import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
 import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
+import com.tradingplatform.model.entity.Company;
+import com.tradingplatform.model.entity.LiveQuote;
+import com.tradingplatform.model.enums.CompanyStatus;
+import com.tradingplatform.repository.CompanyRepository;
+import com.tradingplatform.repository.LiveQuoteRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.*;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.List;
+import java.util.Random;
 
-/**
- * Generates realistic stock price movements and updates market data.
- * Uses random walk with drift model to simulate realistic price behavior.
- */
 @Service
-@RequiredArgsConstructor
 @Slf4j
-@Transactional
+@RequiredArgsConstructor
 public class PriceGenerationService {
     
     private final CompanyRepository companyRepository;
-    private final StockPriceRepository stockPriceRepository;
     private final LiveQuoteRepository liveQuoteRepository;
+    private final SimpMessagingTemplate messagingTemplate;
     private final Random random = new Random();
     
-    private static final BigDecimal DAILY_VOLATILITY = new BigDecimal("0.02"); // 2% daily
-    private static final BigDecimal MEAN_RETURN = new BigDecimal("0.0005"); // 0.05% daily
-    
-    /**
-     * Generate daily stock price for a company
-     */
-    public void generateDailyPrices() {
-        List<Company> companies = companyRepository.findAll();
+    // Geometric Brownian Motion (GBM) Price Generator
+    @Scheduled(fixedDelay = 5000) // Every 5 seconds
+    @Transactional
+    public void updatePrices() {
+        if (!isMarketOpen()) {
+            return;
+        }
         
-        for (Company company : companies) {
+        List<Company> activeCompanies = companyRepository.findByStatus(CompanyStatus.ACTIVE);
+        
+        for (Company company : activeCompanies) {
             try {
-                generatePriceForCompany(company);
-                updateLiveQuote(company);
+                BigDecimal newPrice = generateNewPrice(company);
+                updateCompanyPrice(company, newPrice);
             } catch (Exception e) {
-                log.error("Error generating price for company {}: {}", company.getSymbol(), e.getMessage());
+                log.error("Error updating price for company {}: {}", company.getSymbol(), e.getMessage());
             }
         }
     }
     
-    private void generatePriceForCompany(Company company) {
-        // Get previous price or use current company price
-        Optional<StockPrice> lastPrice = stockPriceRepository.findTopByCompanyIdOrderByPriceDateDesc(company.getId());
+    private BigDecimal generateNewPrice(Company company) {
+        BigDecimal currentPrice = company.getCurrentPrice();
+        BigDecimal volatility = company.getVolatility();
+        BigDecimal drift = company.getDrift();
         
-        BigDecimal prevClose = lastPrice.isPresent() 
-            ? lastPrice.get().getClose() 
-            : company.getCurrentPrice();
+        // Time step (5 seconds in days)
+        double dt = 5.0 / (60 * 60 * 24);
         
-        // Generate new OHLCV using random walk with drift
-        Map<String, BigDecimal> priceData = generateOHLCV(prevClose);
+        // Generate random normal variable using Box-Muller transform
+        double randomShock = generateNormalRandom();
         
-        StockPrice newPrice = StockPrice.builder()
-            .company(company)
-            .open(priceData.get("open"))
-            .high(priceData.get("high"))
-            .low(priceData.get("low"))
-            .close(priceData.get("close"))
-            .volume(generateVolume())
-            .priceDate(LocalDate.now())
-            .build();
+        // GBM formula: dS = μ*S*dt + σ*S*√dt*dW
+        double driftComponent = drift.doubleValue() * dt;
+        double randomComponent = volatility.doubleValue() * Math.sqrt(dt) * randomShock;
+        double change = driftComponent + randomComponent;
         
-        stockPriceRepository.save(newPrice);
+        // Calculate new price
+        double newPriceValue = currentPrice.doubleValue() * (1 + change);
         
-        // Update company current price
-        company.setCurrentPrice(priceData.get("close"));
-        companyRepository.save(company);
+        // Add mean reversion to keep prices reasonable
+        double targetPrice = company.getIpoPrice().doubleValue();
+        double deviation = newPriceValue - targetPrice;
+        double meanReversionSpeed = 0.001;
+        newPriceValue -= deviation * meanReversionSpeed;
         
-        log.info("Generated price for {}: {} -> {}", company.getSymbol(), prevClose, priceData.get("close"));
+        // Ensure price doesn't go negative or too low
+        newPriceValue = Math.max(newPriceValue, 0.01);
+        
+        return BigDecimal.valueOf(newPriceValue).setScale(2, RoundingMode.HALF_UP);
     }
     
-    private Map<String, BigDecimal> generateOHLCV(BigDecimal previousClose) {
-        // Random walk with drift: P_t = P_{t-1} * exp(mu + sigma * Z)
-        double drift = MEAN_RETURN.doubleValue();
-        double volatility = DAILY_VOLATILITY.doubleValue();
-        double randomNoise = random.nextGaussian();
-        
-        double returnValue = drift + (volatility * randomNoise);
-        double multiplier = Math.exp(returnValue);
-        
-        BigDecimal close = previousClose.multiply(new BigDecimal(multiplier))
-            .setScale(2, RoundingMode.HALF_UP);
-        
-        // Intraday high/low relative to open/close
-        double intraVol = volatility * 1.5;
-        BigDecimal open = previousClose;
-        BigDecimal high = close.max(open)
-            .multiply(new BigDecimal(1 + Math.abs(random.nextGaussian() * intraVol)))
-            .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal low = close.min(open)
-            .multiply(new BigDecimal(1 - Math.abs(random.nextGaussian() * intraVol)))
-            .setScale(2, RoundingMode.HALF_UP);
-        
-        return Map.of(
-            "open", open,
-            "high", high,
-            "low", low,
-            "close", close
-        );
+    private double generateNormalRandom() {
+        // Box-Muller transform for normal distribution N(0,1)
+        double u1 = random.nextDouble();
+        double u2 = random.nextDouble();
+        return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
     }
     
-    private Long generateVolume() {
-        // Daily volume between 100k and 10M shares
-        return 100_000L + (long) (random.nextDouble() * 9_900_000L);
-    }
-    
-    private void updateLiveQuote(Company company) {
-        Optional<LiveQuote> existingQuote = liveQuoteRepository.findByCompanyId(company.getId());
+    private void updateCompanyPrice(Company company, BigDecimal newPrice) {
+        LiveQuote quote = liveQuoteRepository.findByCompany(company)
+                .orElseGet(() -> createInitialQuote(company));
         
-        BigDecimal bid = company.getCurrentPrice().multiply(new BigDecimal("0.99"))
-            .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal ask = company.getCurrentPrice().multiply(new BigDecimal("1.01"))
-            .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal prevPrice = quote.getLastPrice();
+        BigDecimal change = newPrice.subtract(prevPrice);
+        BigDecimal changePercent = prevPrice.compareTo(BigDecimal.ZERO) != 0 
+                ? change.divide(prevPrice, 4, RoundingMode.HALF_UP).multiply(BigDecimal.valueOf(100))
+                : BigDecimal.ZERO;
         
-        LiveQuote quote = existingQuote.orElse(LiveQuote.builder()
-            .company(company)
-            .build());
-        
-        quote.setBid(bid);
-        quote.setAsk(ask);
-        quote.setLastPrice(company.getCurrentPrice());
-        quote.setVolume(generateVolume());
-        quote.setChange(new BigDecimal("0.5")); // ±0.5% change
-        quote.setChangePercent(new BigDecimal("0.5"));
-        quote.setLastUpdate(LocalDateTime.now());
+        // Update quote
+        quote.setLastPrice(newPrice);
+        quote.setBidPrice(newPrice.multiply(BigDecimal.valueOf(0.999)).setScale(2, RoundingMode.HALF_UP));
+        quote.setAskPrice(newPrice.multiply(BigDecimal.valueOf(1.001)).setScale(2, RoundingMode.HALF_UP));
+        quote.setChangeAmount(change);
+        quote.setChangePercent(changePercent.setScale(2, RoundingMode.HALF_UP));
+        quote.setVolume(quote.getVolume() + (long)(random.nextInt(1000) + 500));
+        quote.setUpdatedAt(LocalDateTime.now());
         
         liveQuoteRepository.save(quote);
+        
+        // Update company
+        company.setCurrentPrice(newPrice);
+        company.setDayHigh(company.getDayHigh() == null || newPrice.compareTo(company.getDayHigh()) > 0 
+                ? newPrice : company.getDayHigh());
+        company.setDayLow(company.getDayLow() == null || newPrice.compareTo(company.getDayLow()) < 0 
+                ? newPrice : company.getDayLow());
+        companyRepository.save(company);
+        
+        // Broadcast via WebSocket
+        broadcastPriceUpdate(company.getSymbol(), quote);
+    }
+    
+    private LiveQuote createInitialQuote(Company company) {
+        BigDecimal price = company.getCurrentPrice();
+        return LiveQuote.builder()
+                .company(company)
+                .lastPrice(price)
+                .bidPrice(price.multiply(BigDecimal.valueOf(0.999)).setScale(2, RoundingMode.HALF_UP))
+                .askPrice(price.multiply(BigDecimal.valueOf(1.001)).setScale(2, RoundingMode.HALF_UP))
+                .volume(0L)
+                .changeAmount(BigDecimal.ZERO)
+                .changePercent(BigDecimal.ZERO)
+                .updatedAt(LocalDateTime.now())
+                .build();
+    }
+    
+    private void broadcastPriceUpdate(String symbol, LiveQuote quote) {
+        try {
+            messagingTemplate.convertAndSend("/topic/prices/" + symbol, quote);
+            messagingTemplate.convertAndSend("/topic/prices/all", quote);
+        } catch (Exception e) {
+            log.error("Error broadcasting price update for {}: {}", symbol, e.getMessage());
+        }
+    }
+    
+    private boolean isMarketOpen() {
+        ZonedDateTime nyTime = ZonedDateTime.now(ZoneId.of("America/New_York"));
+        int hour = nyTime.getHour();
+        int dayOfWeek = nyTime.getDayOfWeek().getValue();
+        
+        // Monday-Friday, 9 AM - 4 PM EST
+        return dayOfWeek >= 1 && dayOfWeek <= 5 && hour >= 9 && hour < 16;
     }
 }

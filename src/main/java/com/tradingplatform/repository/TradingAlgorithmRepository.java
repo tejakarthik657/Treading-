@@ -1,25 +1,38 @@
 package com.tradingplatform.repository;
 
-import com.tradingplatform.model.entity.TradingAlgorithm;
-import com.tradingplatform.model.enums.AlgorithmCategory;
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 @Repository
-public interface TradingAlgorithmRepository extends JpaRepository<TradingAlgorithm, Long> {
-    
-    @Query("SELECT ta FROM TradingAlgorithm ta WHERE ta.isActive = true AND ta.isPublic = true")
-    List<TradingAlgorithm> findAllPublicActive();
-    
-    List<TradingAlgorithm> findByCategory(AlgorithmCategory category);
-    
-    @Query("SELECT ta FROM TradingAlgorithm ta WHERE ta.category = :category AND ta.isActive = true AND ta.isPublic = true")
-    List<TradingAlgorithm> findByCategoryPublicActive(@Param("category") AlgorithmCategory category);
-    
-    @Query("SELECT ta FROM TradingAlgorithm ta WHERE ta.isActive = true ORDER BY ta.winRatePercent DESC")
-    List<TradingAlgorithm> findTopPerformingAlgorithms();
+public interface TradingAlgorithmRepository extends JpaRepository<TradingAlgorithm, UUID> {
+    Optional<TradingAlgorithm> findByCode(String code);
+    List<TradingAlgorithm> findByIsActiveTrue();
+    List<TradingAlgorithm> findByCategoryAndIsActiveTrue(AlgorithmCategory category);
 }

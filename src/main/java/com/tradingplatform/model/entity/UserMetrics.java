@@ -1,76 +1,108 @@
 package com.tradingplatform.model.entity;
 
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
 
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
-@Table(name = "user_metrics", indexes = {
-    @Index(name = "idx_user_metric_date", columnList = "user_id,metric_date")
-})
+@Table(name = "user_metrics", 
+       uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "date"}))
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class UserMetrics {
     
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
     
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
     
-    @Column(name = "metric_date", nullable = false)
-    private LocalDate metricDate;
+    @Column(nullable = false)
+    private LocalDate date;
     
-    @Column(name = "total_trades")
-    private Long totalTrades;
+    // Trading Stats
+    @Column(name = "trades_count")
+    @Builder.Default
+    private Integer tradesCount = 0;
     
-    @Column(name = "winning_trades")
-    private Long winningTrades;
+    @Column(name = "profitable_trades")
+    @Builder.Default
+    private Integer profitableTrades = 0;
     
     @Column(name = "losing_trades")
-    private Long losingTrades;
+    @Builder.Default
+    private Integer losingTrades = 0;
     
-    @Column(name = "win_rate_percent", precision = 10, scale = 2)
-    private BigDecimal winRatePercent;
+    // Performance
+    @Column(name = "total_pnl", precision = 15, scale = 2)
+    @Builder.Default
+    private BigDecimal totalPnl = BigDecimal.ZERO;
     
-    @Column(name = "total_profit_loss", precision = 19, scale = 2)
-    private BigDecimal totalProfitLoss;
+    @Column(name = "win_rate", precision = 5, scale = 2)
+    @Builder.Default
+    private BigDecimal winRate = BigDecimal.ZERO;
     
-    @Column(name = "daily_profit_loss", precision = 19, scale = 2)
-    private BigDecimal dailyProfitLoss;
+    @Column(name = "avg_profit", precision = 10, scale = 2)
+    @Builder.Default
+    private BigDecimal avgProfit = BigDecimal.ZERO;
     
-    @Column(name = "average_trade_return", precision = 10, scale = 2)
-    private BigDecimal averageTradeReturn;
+    @Column(name = "avg_loss", precision = 10, scale = 2)
+    @Builder.Default
+    private BigDecimal avgLoss = BigDecimal.ZERO;
     
-    @Column(name = "largest_win", precision = 19, scale = 2)
-    private BigDecimal largestWin;
+    @Column(name = "max_profit", precision = 10, scale = 2)
+    @Builder.Default
+    private BigDecimal maxProfit = BigDecimal.ZERO;
     
-    @Column(name = "largest_loss", precision = 19, scale = 2)
-    private BigDecimal largestLoss;
+    @Column(name = "max_loss", precision = 10, scale = 2)
+    @Builder.Default
+    private BigDecimal maxLoss = BigDecimal.ZERO;
     
-    @Column(name = "sharpe_ratio", precision = 10, scale = 2)
-    private BigDecimal sharpeRatio;
+    // Risk Metrics
+    @Column(name = "max_position_size", precision = 15, scale = 2)
+    @Builder.Default
+    private BigDecimal maxPositionSize = BigDecimal.ZERO;
     
-    @Column(name = "max_drawdown_percent", precision = 10, scale = 2)
-    private BigDecimal maxDrawdownPercent;
+    @Column(name = "avg_holding_time_minutes")
+    @Builder.Default
+    private Integer avgHoldingTimeMinutes = 0;
     
-    @Column(name = "portfolio_value", precision = 19, scale = 2)
-    private BigDecimal portfolioValue;
+    // Behavior
+    @Column(name = "consecutive_wins")
+    @Builder.Default
+    private Integer consecutiveWins = 0;
     
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
+    @Column(name = "consecutive_losses")
+    @Builder.Default
+    private Integer consecutiveLosses = 0;
     
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private LocalDateTime updatedAt;
+    @Column(name = "trading_score")
+    @Builder.Default
+    private Integer tradingScore = 100;
 }

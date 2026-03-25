@@ -1,138 +1,84 @@
 package com.tradingplatform.service;
 
-import com.tradingplatform.algorithm.TradingStrategy;
-import com.tradingplatform.algorithm.strategies.*;
 import com.tradingplatform.model.entity.*;
-import com.tradingplatform.model.dto.response.SignalResponse;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
+import com.tradingplatform.algorithm.TradingStrategy;
+import com.tradingplatform.model.entity.*;
 import com.tradingplatform.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.List;
 
-/**
- * Generates trading signals from registered algorithms.
- * Evaluates strategies against current market data and creates signals.
- */
 @Service
 @Slf4j
-@Transactional
+@RequiredArgsConstructor
 public class SignalGenerationService {
     
-    private final TradingAlgorithmRepository algorithmRepository;
+    private final List<TradingStrategy> strategies; // Auto-injected by Spring
+    private final CompanyRepository companyRepository;
     private final StockPriceRepository stockPriceRepository;
     private final TradingSignalRepository signalRepository;
-    private final CompanyRepository companyRepository;
-    private final Map<String, Class<?>> strategyMap = new HashMap<>();
+    private final TradingAlgorithmRepository algorithmRepository;
     
-    public SignalGenerationService(
-        TradingAlgorithmRepository algorithmRepository,
-        StockPriceRepository stockPriceRepository,
-        TradingSignalRepository signalRepository,
-        CompanyRepository companyRepository
-    ) {
-        this.algorithmRepository = algorithmRepository;
-        this.stockPriceRepository = stockPriceRepository;
-        this.signalRepository = signalRepository;
-        this.companyRepository = companyRepository;
-        
-        // Register strategy implementations
-        strategyMap.put("SMA Crossover", SmaCrossoverStrategy.class);
-        strategyMap.put("RSI", RsiStrategy.class);
-        strategyMap.put("MACD", MacdStrategy.class);
-        strategyMap.put("Bollinger Bands", BollingerBandsStrategy.class);
-        strategyMap.put("Stochastic", StochasticStrategy.class);
-    }
-    
-    /**
-     * Generate signals for all active algorithms
-     */
+    @Scheduled(fixedDelay = 60000) // Every minute
+    @Transactional
     public void generateSignals() {
-        List<TradingAlgorithm> algorithms = algorithmRepository.findAll();
-        List<Company> companies = companyRepository.findAll();
+        log.info("🧠 Generating trading signals...");
         
-        for (TradingAlgorithm algorithm : algorithms) {
-            for (Company company : companies) {
-                try {
-                    generateSignalForAlgorithmCompany(algorithm, company);
-                } catch (Exception e) {
-                    log.error("Error generating signal for {} on {}: {}", 
-                        algorithm.getName(), company.getSymbol(), e.getMessage());
+        List<Company> activeCompanies = companyRepository.findByStatus(CompanyStatus.ACTIVE);
+        
+        for (Company company : activeCompanies) {
+            try {
+                List<StockPrice> historicalData = stockPriceRepository
+                        .findTop100ByCompanyOrderByTimestampDesc(company);
+                
+                if (historicalData.isEmpty()) continue;
+                
+                // Reverse to chronological order
+                java.util.Collections.reverse(historicalData);
+                
+                for (TradingStrategy strategy : strategies) {
+                    TradingSignal signal = strategy.generateSignal(company, historicalData);
+                    
+                    if (signal != null) {
+                        // Find algorithm
+                        TradingAlgorithm algorithm = algorithmRepository
+                                .findByCode(strategy.getStrategyCode())
+                                .orElse(null);
+                        
+                        if (algorithm != null) {
+                            signal.setAlgorithm(algorithm);
+                        }
+                        
+                        signal.setExpiresAt(LocalDateTime.now().plusHours(24));
+                        signalRepository.save(signal);
+                        
+                        log.debug("Signal generated: {} for {} - {}", 
+                                signal.getSignalType(), company.getSymbol(), strategy.getStrategyName());
+                    }
                 }
+            } catch (Exception e) {
+                log.error("Error generating signals for {}: {}", company.getSymbol(), e.getMessage());
             }
         }
-    }
-    
-    private void generateSignalForAlgorithmCompany(TradingAlgorithm algorithm, Company company) {
-        // Get recent prices
-        List<StockPrice> prices = stockPriceRepository.findByCompanyIdOrderByPriceDateDesc(company.getId())
-            .stream()
-            .limit(200)
-            .collect(Collectors.toList());
-        
-        if (prices.isEmpty()) return;
-        
-        Collections.reverse(prices);
-        
-        // Extract price data
-        List<BigDecimal> priceList = prices.stream()
-            .map(p -> p.getClose())
-            .collect(Collectors.toList());
-        
-        List<Long> volumes = prices.stream()
-            .map(p -> p.getVolume())
-            .collect(Collectors.toList());
-        
-        // Get strategy and generate signal
-        TradingStrategy strategy = getStrategyInstance(algorithm.getName());
-        if (strategy == null) return;
-        
-        SignalResponse signalResponse = strategy.generateSignal(priceList, volumes, company.getCurrentPrice());
-        if (signalResponse == null) return;
-        
-        // Save signal
-        TradingSignal signal = TradingSignal.builder()
-            .algorithm(algorithm)
-            .company(company)
-            .signalType(signalResponse.getSignalType())
-            .confidence(signalResponse.getSignalStrength())
-            .confidence(signalResponse.getConfidenceScore())
-            .priceAtSignal(signalResponse.getPriceAtSignal())
-            .targetPrice(signalResponse.getTargetPrice())
-            .stopLoss(signalResponse.getStopLossPrice())
-            .timeframe(signalResponse.getTimeframe())
-            .build();
-        
-        signalRepository.save(signal);
-        
-        log.debug("Generated signal for {} - {} ({})", 
-            algorithm.getName(), company.getSymbol(), signalResponse.getSignalType());
-    }
-    
-    private TradingStrategy getStrategyInstance(String strategyName) {
-        try {
-            Class<?> strategyClass = strategyMap.get(strategyName);
-            if (strategyClass == null) {
-                log.warn("Unknown strategy: {}", strategyName);
-                return null;
-            }
-            return (TradingStrategy) strategyClass.getDeclaredConstructor().newInstance();
-        } catch (Exception e) {
-            log.error("Error instantiating strategy {}: {}", strategyName, e.getMessage());
-            return null;
-        }
-    }
-    
-    /**
-     * Get latest signal for a company
-     */
-    public Optional<TradingSignal> getLatestSignal(Long algorithmId, Long companyId) {
-        List<TradingSignal> signals = signalRepository.findByAlgorithmIdAndCompanyId(algorithmId, companyId);
-        return signals.stream().max(Comparator.comparing(TradingSignal::getCreatedAt));
     }
 }

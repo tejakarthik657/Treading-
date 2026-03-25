@@ -1,34 +1,47 @@
 package com.tradingplatform.model.dto.request;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
 
+
+import com.tradingplatform.model.enums.*;
+import jakarta.validation.constraints.*;
+import lombok.Data;
+import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.List;
+import java.util.UUID;
 
 @Data
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
 public class BacktestRequest {
+    @NotNull
+    private UUID algorithmId;
     
-    @NotNull(message = "Algorithm ID is required")
-    private Long algorithmId;
-    
-    @NotNull(message = "Company ID is required")
-    private Long companyId;
-    
-    @NotNull(message = "Start date is required")
+    @NotNull
     private LocalDate startDate;
     
-    @NotNull(message = "End date is required")
+    @NotNull
     private LocalDate endDate;
     
-    private Double initialCapital;
+    @NotNull
+    @DecimalMin("1000")
+    private BigDecimal initialCapital;
     
-    private List<String> parameters;
+    @NotNull
+    @Size(min = 1)
+    private List<UUID> companyIds;
+    
+    private Map<String, Object> parameters;
 }

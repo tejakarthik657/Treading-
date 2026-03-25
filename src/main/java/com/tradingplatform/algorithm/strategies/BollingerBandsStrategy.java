@@ -1,77 +1,100 @@
 package com.tradingplatform.algorithm.strategies;
 
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
 import com.tradingplatform.algorithm.TradingStrategy;
 import com.tradingplatform.algorithm.indicators.TechnicalIndicators;
-import com.tradingplatform.model.dto.response.SignalResponse;
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.SignalStrength;
 import com.tradingplatform.model.enums.SignalType;
-
+import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
+import java.util.stream.Collectors;
 
+// =====================================================
+// 5. BOLLINGER BANDS REVERSION
+// =====================================================
+@Component
 public class BollingerBandsStrategy implements TradingStrategy {
     
-    private int period = 20;
-    private BigDecimal stdDevMultiplier = new BigDecimal("2.0");
-    
     @Override
-    public String getName() {
-        return "Bollinger Bands Strategy";
-    }
-    
-    @Override
-    public String getDescription() {
-        return "Bollinger Bands breakout strategy - BUY on lower band break, SELL on upper band break";
-    }
-    
-    @Override
-    public SignalResponse generateSignal(List<BigDecimal> prices, List<Long> volumes, BigDecimal currentPrice) {
-        if (!validate(prices)) return null;
+    public TradingSignal generateSignal(Company company, List<StockPrice> historicalData) {
+        if (historicalData.size() < 20) {
+            return null;
+        }
         
-        BigDecimal[] bands = TechnicalIndicators.bollingerBands(prices, period, stdDevMultiplier);
+        List<BigDecimal> closePrices = historicalData.stream()
+                .map(StockPrice::getClose)
+                .collect(Collectors.toList());
+        
+        BigDecimal[] bands = TechnicalIndicators.BollingerBands(closePrices, 20, 2.0);
+        if (bands == null) {
+            return null;
+        }
+        
         BigDecimal upperBand = bands[0];
         BigDecimal middleBand = bands[1];
         BigDecimal lowerBand = bands[2];
+        BigDecimal currentPrice = closePrices.get(closePrices.size() - 1);
         
-        SignalType signalType = SignalType.HOLD;
-        BigDecimal strength = BigDecimal.ZERO;
-        
-        // Price breaks below lower band - mean reversion BUY
+        // Price below lower band: Oversold, BUY
         if (currentPrice.compareTo(lowerBand) < 0) {
-            signalType = SignalType.BUY;
-            strength = lowerBand.subtract(currentPrice).divide(middleBand, 4, java.math.RoundingMode.HALF_UP).multiply(new BigDecimal(100));
-        }
-        // Price breaks above upper band - mean reversion SELL
-        else if (currentPrice.compareTo(upperBand) > 0) {
-            signalType = SignalType.SELL;
-            strength = currentPrice.subtract(upperBand).divide(middleBand, 4, java.math.RoundingMode.HALF_UP).multiply(new BigDecimal(100));
+            return TradingSignal.builder()
+                    .company(company)
+                    .signalType(SignalType.BUY)
+                    .strength(SignalStrength.MODERATE)
+                    .confidence(BigDecimal.valueOf(68))
+                    .entryPrice(currentPrice)
+                    .targetPrice(middleBand)
+                    .stopLoss(currentPrice.multiply(BigDecimal.valueOf(0.97)))
+                    .reasoning(String.format("Price ($%.2f) broke below lower Bollinger Band ($%.2f). " +
+                            "Mean reversion expected toward middle band ($%.2f).",
+                            currentPrice, lowerBand, middleBand))
+                    .build();
         }
         
-        return SignalResponse.builder()
-            .signalType(signalType)
-            .signalStrength(strength)
-            .confidenceScore(new BigDecimal("0.78"))
-            .priceAtSignal(currentPrice)
-            .targetPrice(middleBand)
-            .stopLossPrice(currentPrice.multiply(new BigDecimal("1.02")))
-            .timeframe("4H")
-            .createdAt(LocalDateTime.now())
-            .build();
+        // Price above upper band: Overbought, SELL
+        if (currentPrice.compareTo(upperBand) > 0) {
+            return TradingSignal.builder()
+                    .company(company)
+                    .signalType(SignalType.SELL)
+                    .strength(SignalStrength.MODERATE)
+                    .confidence(BigDecimal.valueOf(68))
+                    .entryPrice(currentPrice)
+                    .targetPrice(middleBand)
+                    .stopLoss(currentPrice.multiply(BigDecimal.valueOf(1.03)))
+                    .reasoning(String.format("Price ($%.2f) broke above upper Bollinger Band ($%.2f). " +
+                            "Mean reversion expected toward middle band ($%.2f).",
+                            currentPrice, upperBand, middleBand))
+                    .build();
+        }
+        
+        return null;
     }
     
     @Override
-    public void initialize(Map<String, Object> parameters) {
-        if (parameters.containsKey("period")) {
-            period = ((Number) parameters.get("period")).intValue();
-        }
-        if (parameters.containsKey("stdDevMultiplier")) {
-            stdDevMultiplier = new BigDecimal(parameters.get("stdDevMultiplier").toString());
-        }
+    public String getStrategyName() {
+        return "Bollinger Bands Reversion";
     }
     
     @Override
-    public boolean validate(List<BigDecimal> prices) {
-        return prices != null && prices.size() >= period;
+    public String getStrategyCode() {
+        return "BOLLINGER_REVERSION";
     }
 }

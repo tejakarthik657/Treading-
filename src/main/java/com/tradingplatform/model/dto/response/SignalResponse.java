@@ -1,45 +1,48 @@
 package com.tradingplatform.model.dto.response;
 
+import com.tradingplatform.model.entity.*;
+import com.tradingplatform.model.enums.*;
+import com.tradingplatform.model.dto.request.*;
+import com.tradingplatform.model.dto.response.*;
+import com.tradingplatform.repository.*;
+import com.tradingplatform.service.*;
+import com.tradingplatform.security.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
+import java.util.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.stream.Collectors;
+
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import com.tradingplatform.model.enums.SignalType;
-
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
 
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class SignalResponse {
-    
-    private Long id;
-    
+    private UUID id;
     private String algorithmName;
-    
-    private Long companyId;
-    
-    private String symbol;
-    
-    private SignalType signalType;
-    
-    private BigDecimal signalStrength;
-    
-    private BigDecimal confidenceScore;
-    
-    private BigDecimal priceAtSignal;
-    
+    private String algorithmCode;
+    private String companySymbol;
+    private String companyName;
+    private String signalType;
+    private String strength;
+    private BigDecimal confidence;
+    private BigDecimal entryPrice;
     private BigDecimal targetPrice;
-    
-    private BigDecimal stopLossPrice;
-    
-    private BigDecimal expectedReturnPercent;
-    
-    private String timeframe;
-    
-    private String description;
-    
-    private LocalDateTime createdAt;
+    private BigDecimal stopLoss;
+    private String reasoning;
+    private LocalDateTime generatedAt;
+    private LocalDateTime expiresAt;
 }
